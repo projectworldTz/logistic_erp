@@ -1,563 +1,396 @@
-import {
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Checkbox,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Divider,
-  Grid,
-  IconButton,
-  List,
-  ListItem,
-  ListItemIcon,
-  ListItemText,
-  Stack,
-  Tooltip,
-  Typography,
-} from '@mui/material';
-import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
-import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
-import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
-import DirectionsCarFilledRoundedIcon from '@mui/icons-material/DirectionsCarFilledRounded';
+import { Box, Button, Card, CardContent, Chip, Grid, Stack, Typography } from '@mui/material';
+import AccountBalanceWalletRoundedIcon from '@mui/icons-material/AccountBalanceWalletRounded';
+import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded';
-import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
-import Inventory2RoundedIcon from '@mui/icons-material/Inventory2Rounded';
 import LocalShippingRoundedIcon from '@mui/icons-material/LocalShippingRounded';
-import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded';
-import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
+import ReportProblemRoundedIcon from '@mui/icons-material/ReportProblemRounded';
 import TrendingUpRoundedIcon from '@mui/icons-material/TrendingUpRounded';
-import TuneIcon from '@mui/icons-material/Tune';
 import { BarChart } from '@mui/x-charts/BarChart';
-import { Gauge } from '@mui/x-charts/Gauge';
-import { LineChart } from '@mui/x-charts/LineChart';
 import { PieChart } from '@mui/x-charts/PieChart';
 import { useQuery } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router-dom';
 import { fetchAnalyticsOverview } from '../../../api/endpoints/analytics';
-import { fetchAuditLogs, fetchCompany, fetchDashboardSummary } from '../../../api/endpoints/dashboard';
+import { fetchCompany, fetchDashboardSummary } from '../../../api/endpoints/dashboard';
+import { fetchInvoices } from '../../../api/endpoints/finance';
 import { fetchReportsOverview } from '../../../api/endpoints/reports';
-import { StatWidgetCard } from '../../../components/common/StatWidgetCard';
+import { fetchShipments } from '../../../api/endpoints/shipments';
+import { EmptyState } from '../../../components/common/EmptyState';
+import { KpiCard } from '../../../components/common/KpiCard';
+import { PageHeader } from '../../../components/common/PageHeader';
+import { StatusChip } from '../../../components/common/StatusChip';
 import { useAuthStore } from '../../../hooks/useAuth';
-import { useThemeMode } from '../../../app/theme/ThemeProvider';
 import { formatCurrency } from '../../../utils/currency';
-import { DASHBOARD_WIDGET_KEYS, useDashboardWidgetLayout, type DashboardWidgetKey } from '../../../hooks/useDashboardWidgetLayout';
-import { TENANT_NAV_GROUPS } from '../nav/navConfig';
+import type { Shipment } from '../../../types';
 
-// Validated categorical slots from the design system's reference palette
-// (dataviz skill) — fixed per entity, reused verbatim from AnalyticsPage.
-const BLUE = { light: '#2a78d6', dark: '#3987e5' }; // slot 1
-const GREEN = { light: '#008300', dark: '#008300' }; // slot 2
-const YELLOW = { light: '#eda100', dark: '#c98500' }; // slot 4
-const AQUA = { light: '#1baf7a', dark: '#199e70' }; // slot 5
-const VIOLET = { light: '#4a3aa7', dark: '#9085e9' }; // slot 7
-const RED = { light: '#e34948', dark: '#e66767' }; // slot 8
+const ACCENT = '#2563eb';
+const SLATE = '#64748b';
+const GREEN = '#16a34a';
+const AMBER = '#d97706';
+const RED = '#dc2626';
+const INDIGO = '#4f46e5';
 
-const WIDGET_LABEL_KEYS: Record<DashboardWidgetKey, string> = {
-  daily_shipments: 'dailyShipments',
-  pending_customs: 'pendingCustoms',
-  active_containers: 'activeContainers',
-  outstanding_invoices: 'outstandingInvoices',
-  revenue: 'revenue',
-  expenses: 'expenses',
-  fleet_status: 'fleetActive',
-  warehouse_status: 'warehouseUtilization',
+const STATUS_COLORS: Record<string, string> = {
+  booked: SLATE,
+  in_transit: ACCENT,
+  arrived: INDIGO,
+  cleared: AMBER,
+  delivered: GREEN,
+  cancelled: RED,
 };
 
-const iconProps = { fontSize: 'small' } as const;
+const DAY_MS = 86400000;
+
+function daysUntil(iso: string | null): number | null {
+  if (!iso) return null;
+  return Math.round((new Date(iso).getTime() - Date.now()) / DAY_MS);
+}
+
+function Panel({ title, action, children, sx }: { title: string; action?: React.ReactNode; children: React.ReactNode; sx?: object }) {
+  return (
+    <Card variant="outlined" sx={{ height: '100%', ...sx }}>
+      <CardContent sx={{ p: 2.5, height: '100%', display: 'flex', flexDirection: 'column' }}>
+        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+          <Typography fontWeight={650} fontSize="0.9375rem">
+            {title}
+          </Typography>
+          {action}
+        </Stack>
+        <Box sx={{ flexGrow: 1, minWidth: 0 }}>{children}</Box>
+      </CardContent>
+    </Card>
+  );
+}
 
 export function DashboardHomePage() {
   const { t } = useTranslation('dashboard');
   const { t: ts } = useTranslation('shipments');
-  const { t: tNav } = useTranslation('nav');
-  const { mode } = useThemeMode();
+  const { t: tf } = useTranslation('finance');
   const user = useAuthStore((s) => s.user);
   const permissions = user?.permissions ?? [];
-  const canViewAnalytics = permissions.includes('analytics.view');
-  const canViewReports = permissions.includes('reports.view');
-  const canViewAuditLog = permissions.includes('core.audit.view');
+  const can = (permission: string) => permissions.includes(permission);
+  const canViewReports = can('reports.view');
+  const canViewAnalytics = can('analytics.view');
+  const canViewShipments = can('shipments.items.view');
+  const canViewInvoices = can('finance.invoices.view');
 
-  const { data, isLoading } = useQuery({
+  const { data: summary, isLoading: summaryLoading } = useQuery({
     queryKey: ['tenant', 'dashboard-summary'],
     queryFn: fetchDashboardSummary,
   });
   const { data: company } = useQuery({ queryKey: ['tenant', 'company'], queryFn: fetchCompany });
+  const { data: reports, isLoading: reportsLoading } = useQuery({
+    queryKey: ['reports', 'overview'],
+    queryFn: () => fetchReportsOverview(),
+    enabled: canViewReports,
+  });
   const { data: analytics } = useQuery({
     queryKey: ['analytics', 'overview'],
     queryFn: () => fetchAnalyticsOverview(),
     enabled: canViewAnalytics,
   });
-  const { data: reports } = useQuery({
-    queryKey: ['reports', 'overview'],
-    queryFn: () => fetchReportsOverview(),
-    enabled: canViewReports,
+  const { data: shipments } = useQuery({
+    queryKey: ['shipments', 'items'],
+    queryFn: () => fetchShipments(),
+    enabled: canViewShipments,
   });
-  const { data: activity } = useQuery({
-    queryKey: ['tenant', 'audit-logs', 'recent'],
-    queryFn: () => fetchAuditLogs(1),
-    enabled: canViewAuditLog,
+  const { data: invoices } = useQuery({
+    queryKey: ['finance', 'invoices'],
+    queryFn: () => fetchInvoices(),
+    enabled: canViewInvoices,
   });
 
-  const widgets = data?.widgets;
-  const [customizeOpen, setCustomizeOpen] = useState(false);
-  const { layout, moveWidget, toggleWidget, visibleOrder } = useDashboardWidgetLayout(user?.id, user?.roles);
+  const currency = company?.currency;
+  const widgets = summary?.widgets;
+  const byStatus = reports?.shipments.by_status ?? {};
+  const totalShipments = reports?.shipments.total;
+  const inTransit = byStatus.in_transit ?? 0;
+  const completed = (byStatus.delivered ?? 0) + (byStatus.cleared ?? 0);
+  const pendingCustoms = widgets?.pending_customs ?? reports?.clearing.by_status?.pending;
 
-  const availableWidgetKeys = DASHBOARD_WIDGET_KEYS.filter((key) => widgets?.[key] !== undefined);
+  const shipmentRows = shipments?.data ?? [];
+  const upcomingArrivals = shipmentRows
+    .filter((s) => s.status !== 'delivered' && s.status !== 'cancelled' && s.eta && (daysUntil(s.eta) ?? -1) >= 0)
+    .sort((a, b) => (a.eta! < b.eta! ? -1 : 1))
+    .slice(0, 5);
+  const atRisk = shipmentRows.filter((s) => s.is_at_risk).slice(0, 5);
+  const recentShipments = shipmentRows.slice(0, 6);
+  const recentInvoices = (invoices?.data ?? []).slice(0, 5);
 
-  const pick = (palette: { light: string; dark: string }) => palette[mode];
-
-  const revenueEntries = Object.entries(analytics?.financial.revenue_by_month ?? {});
   const volumeEntries = Object.entries(analytics?.trends.shipment_volume_by_month ?? {});
-  const shipmentStatusEntries = Object.entries(reports?.shipments.by_status ?? {}).filter(([, count]) => count > 0);
-  const revenueSparkline = revenueEntries.map(([, value]) => value);
+  const revenueEntries = Object.entries(analytics?.financial.revenue_by_month ?? {});
+  const statusEntries = Object.entries(byStatus).filter(([, count]) => count > 0);
 
-  const widgetCards: Partial<Record<DashboardWidgetKey, ReactNode>> = widgets
-    ? {
-        daily_shipments: (
-          <StatWidgetCard
-            label={t('widgets.dailyShipments')}
-            value={widgets.daily_shipments}
-            icon={<LocalShippingRoundedIcon {...iconProps} />}
-            accentColor={pick(BLUE)}
-          />
-        ),
-        pending_customs: (
-          <StatWidgetCard
-            label={t('widgets.pendingCustoms')}
-            value={widgets.pending_customs}
-            icon={<FactCheckRoundedIcon {...iconProps} />}
-            accentColor={pick(YELLOW)}
-          />
-        ),
-        active_containers: (
-          <StatWidgetCard
-            label={t('widgets.activeContainers')}
-            value={widgets.active_containers}
-            icon={<Inventory2RoundedIcon {...iconProps} />}
-            accentColor={pick(AQUA)}
-          />
-        ),
-        outstanding_invoices: (
-          <StatWidgetCard
-            label={t('widgets.outstandingInvoices')}
-            value={widgets.outstanding_invoices}
-            icon={<ReceiptLongRoundedIcon {...iconProps} />}
-            accentColor={pick(VIOLET)}
-          />
-        ),
-        revenue: (
-          <StatWidgetCard
-            label={t('widgets.revenue')}
-            value={formatCurrency(widgets.revenue ?? 0, company?.currency)}
-            icon={<TrendingUpRoundedIcon {...iconProps} />}
-            accentColor={pick(GREEN)}
-            sparklineData={revenueSparkline}
-          />
-        ),
-        expenses: (
-          <StatWidgetCard
-            label={t('widgets.expenses')}
-            value={formatCurrency(widgets.expenses ?? 0, company?.currency)}
-            icon={<PaymentsRoundedIcon {...iconProps} />}
-            accentColor={pick(RED)}
-          />
-        ),
-        fleet_status: (
-          <StatWidgetCard
-            label={t('widgets.fleetActive')}
-            value={widgets.fleet_status?.active}
-            icon={<DirectionsCarFilledRoundedIcon {...iconProps} />}
-            accentColor={pick(BLUE)}
-          />
-        ),
-        warehouse_status: (
-          <Card variant="outlined" sx={{ height: '100%' }}>
-            <CardContent>
-              <Stack direction="row" alignItems="center" justifyContent="space-between">
-                <Stack spacing={0.5}>
-                  <Typography variant="body2" color="text.secondary">
-                    {t('widgets.warehouseUtilization')}
-                  </Typography>
-                  <Typography variant="h5" fontWeight={600}>
-                    {widgets.warehouse_status?.utilization_percent}%
-                  </Typography>
-                </Stack>
-                <Gauge
-                  width={56}
-                  height={56}
-                  value={widgets.warehouse_status?.utilization_percent ?? 0}
-                  sx={{ '& .MuiGauge-valueArc': { fill: pick(AQUA) } }}
-                />
-              </Stack>
-            </CardContent>
-          </Card>
-        ),
-      }
-    : {};
-
-  const shipmentStatusColor: Record<string, string> = {
-    booked: pick(BLUE),
-    in_transit: pick(YELLOW),
-    arrived: pick(AQUA),
-    cleared: pick(VIOLET),
-    delivered: pick(GREEN),
-    cancelled: pick(RED),
-  };
-
-  const hasCharts =
-    !!widgets?.fleet_status || revenueEntries.length > 0 || volumeEntries.length > 0 || shipmentStatusEntries.length > 0;
-
-  const quickAccessItems = TENANT_NAV_GROUPS.flatMap((group) => group.items)
-    .filter((item) => item.enabled && item.path !== '/app/dashboard' && (!item.permission || permissions.includes(item.permission)));
+  const greeting = user?.name ? `Welcome back, ${user.name.split(' ')[0]}` : t('title', 'Dashboard');
 
   return (
-    <Stack spacing={3}>
-      <Card
-        sx={{
-          backgroundImage: (theme) =>
-            `linear-gradient(135deg, ${theme.palette.primary.main}14, transparent 60%)`,
-        }}
-      >
-        <CardContent>
-          <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2}>
-            <Stack spacing={0.5}>
-              <Typography variant="h5" fontWeight={700}>
-                {t('welcomeBack', { name: user?.name?.split(' ')[0] ?? '' })}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {company?.name ? `${company.name} — ${t('subtitle')}` : t('subtitle')}
-              </Typography>
-            </Stack>
-            {availableWidgetKeys.length > 0 && (
-              <Button size="small" variant="outlined" startIcon={<TuneIcon />} onClick={() => setCustomizeOpen(true)}>
-                {t('customize.button')}
-              </Button>
-            )}
-          </Stack>
-        </CardContent>
-      </Card>
+    <Box>
+      <PageHeader
+        title={greeting}
+        subtitle={company?.name ? `${company.name} · operational overview` : 'Operational overview'}
+        actions={
+          can('shipments.items.manage') ? (
+            <Button component={RouterLink} to="/app/shipments" variant="contained" endIcon={<ArrowForwardRoundedIcon />}>
+              Shipments
+            </Button>
+          ) : undefined
+        }
+      />
 
-      {isLoading && <CircularProgress />}
-
-      {widgets && (
-        <Grid container spacing={2}>
-          {visibleOrder(availableWidgetKeys).map((key) => (
-            <Grid key={key} size={{ xs: 12, sm: 6, md: 3 }}>
-              {widgetCards[key]}
+      {/* KPI row: every value is read from the API, nothing is estimated. */}
+      <Grid container spacing={2} sx={{ mb: 2.5 }}>
+        {canViewReports && (
+          <>
+            <Grid size={{ xs: 12, sm: 6, xl: 4 }}>
+              <KpiCard label="Total shipments" value={totalShipments} loading={reportsLoading} icon={<LocalShippingRoundedIcon fontSize="small" />} />
             </Grid>
-          ))}
+            <Grid size={{ xs: 12, sm: 6, xl: 4 }}>
+              <KpiCard label="In transit" value={inTransit} loading={reportsLoading} color={ACCENT} icon={<TrendingUpRoundedIcon fontSize="small" />} />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6, xl: 4 }}>
+              <KpiCard label="Completed" value={completed} loading={reportsLoading} color={GREEN} icon={<CheckCircleRoundedIcon fontSize="small" />} hint="Cleared or delivered" />
+            </Grid>
+          </>
+        )}
+        <Grid size={{ xs: 12, sm: 6, xl: 4 }}>
+          <KpiCard label="Pending customs clearance" value={pendingCustoms} loading={summaryLoading} color={AMBER} icon={<FactCheckRoundedIcon fontSize="small" />} />
         </Grid>
-      )}
+        {canViewReports && (
+          <Grid size={{ xs: 12, sm: 6, xl: 4 }}>
+            <KpiCard
+              label="Outstanding payments"
+              value={reports ? formatCurrency(reports.finance.outstanding_amount, currency) : undefined}
+              loading={reportsLoading}
+              color={RED}
+              icon={<AccountBalanceWalletRoundedIcon fontSize="small" />}
+              hint={reports ? `${widgets?.outstanding_invoices ?? 0} unpaid invoices` : undefined}
+            />
+          </Grid>
+        )}
+        {widgets?.revenue !== undefined && (
+          <Grid size={{ xs: 12, sm: 6, xl: 4 }}>
+            <KpiCard
+              label="Revenue"
+              value={formatCurrency(widgets.revenue ?? 0, currency)}
+              color={GREEN}
+              icon={<TrendingUpRoundedIcon fontSize="small" />}
+              hint={reports ? `${formatCurrency(reports.finance.paid_amount, currency)} collected` : undefined}
+            />
+          </Grid>
+        )}
+      </Grid>
 
-      <Dialog open={customizeOpen} onClose={() => setCustomizeOpen(false)} fullWidth maxWidth="xs">
-        <DialogTitle>{t('customize.dialogTitle')}</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-            {t('customize.dialogSubtitle')}
-          </Typography>
-          <List dense>
-            {layout.order
-              .filter((key) => availableWidgetKeys.includes(key))
-              .map((key, index, arr) => (
-                <ListItem
-                  key={key}
-                  secondaryAction={
-                    <Stack direction="row">
-                      <Tooltip title={t('customize.moveUp') as string}>
-                        <span>
-                          <IconButton edge="end" size="small" disabled={index === 0} onClick={() => moveWidget(key, -1)}>
-                            <ArrowUpwardIcon fontSize="small" />
-                          </IconButton>
-                        </span>
-                      </Tooltip>
-                      <Tooltip title={t('customize.moveDown') as string}>
-                        <span>
-                          <IconButton
-                            edge="end"
-                            size="small"
-                            disabled={index === arr.length - 1}
-                            onClick={() => moveWidget(key, 1)}
-                          >
-                            <ArrowDownwardIcon fontSize="small" />
-                          </IconButton>
-                        </span>
-                      </Tooltip>
-                    </Stack>
-                  }
-                >
-                  <ListItemIcon sx={{ minWidth: 36 }}>
-                    <Checkbox
-                      edge="start"
-                      checked={!layout.hidden.includes(key)}
-                      onChange={() => toggleWidget(key)}
-                    />
-                  </ListItemIcon>
-                  <ListItemText primary={t(`widgets.${WIDGET_LABEL_KEYS[key]}`)} />
-                </ListItem>
-              ))}
-          </List>
-        </DialogContent>
-        <DialogActions>
-          <Button variant="contained" onClick={() => setCustomizeOpen(false)}>
-            {t('customize.done')}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {quickAccessItems.length > 0 && (
-        <Stack spacing={2}>
-          <Typography variant="h6" fontWeight={700}>
-            {t('quickAccess.sectionTitle')}
-          </Typography>
-          <Grid container spacing={2}>
-            {quickAccessItems.map((item) => (
-              <Grid key={item.path} size={{ xs: 12, sm: 6, md: 4, lg: 3 }}>
-                <Card
-                  component={RouterLink}
-                  to={item.path}
-                  variant="outlined"
-                  sx={{
-                    height: '100%',
-                    display: 'block',
-                    textDecoration: 'none',
-                    color: 'inherit',
-                    transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-                    '&:hover': { transform: 'translateY(-2px)', boxShadow: 4 },
-                  }}
-                >
-                  <CardContent>
-                    <Stack direction="row" spacing={1.5} alignItems="flex-start">
-                      <Box
-                        sx={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          width: 40,
-                          height: 40,
-                          borderRadius: 2,
-                          flexShrink: 0,
-                          color: 'primary.main',
-                          bgcolor: 'action.selected',
-                        }}
-                      >
-                        {item.icon}
-                      </Box>
-                      <Stack spacing={0.25} sx={{ minWidth: 0, flexGrow: 1 }}>
-                        <Typography variant="subtitle2" fontWeight={700} noWrap>
-                          {tNav(item.labelKey)}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.4 }}>
-                          {tNav(`descriptions.${item.labelKey}`, { defaultValue: '' })}
+      {/* Revenue and status mix */}
+      <Grid container spacing={2} sx={{ mb: 2.5 }}>
+        {canViewAnalytics && revenueEntries.length > 0 && (
+          <Grid size={{ xs: 12, lg: 8 }}>
+            <Panel title="Revenue overview">
+              <BarChart
+                height={260}
+                xAxis={[{ scaleType: 'band', data: revenueEntries.map(([month]) => month) }]}
+                series={[
+                  {
+                    data: revenueEntries.map(([, value]) => value),
+                    label: 'Revenue',
+                    color: ACCENT,
+                    valueFormatter: (value) => formatCurrency(value ?? 0, currency),
+                  },
+                ]}
+                hideLegend
+              />
+            </Panel>
+          </Grid>
+        )}
+        {statusEntries.length > 0 && (
+          <Grid size={{ xs: 12, lg: canViewAnalytics && revenueEntries.length > 0 ? 4 : 12 }}>
+            <Panel title="Shipment status">
+              <Stack direction={{ xs: 'column', sm: 'row', lg: 'column' }} spacing={2} alignItems="center">
+                <PieChart
+                  height={220}
+                  width={220}
+                  series={[
+                    {
+                      data: statusEntries.map(([status, count]) => ({
+                        id: status,
+                        value: count,
+                        label: ts(`statuses.${status}`, status.replace(/_/g, ' ')),
+                        color: STATUS_COLORS[status] ?? SLATE,
+                      })),
+                      innerRadius: 60,
+                      paddingAngle: 2,
+                      cornerRadius: 4,
+                    },
+                  ]}
+                  hideLegend
+                />
+                <Stack spacing={1} sx={{ width: '100%' }}>
+                  {statusEntries.map(([status, count]) => (
+                    <Stack key={status} direction="row" alignItems="center" justifyContent="space-between">
+                      <Stack direction="row" alignItems="center" spacing={1}>
+                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: STATUS_COLORS[status] ?? SLATE }} />
+                        <Typography variant="body2" color="text.secondary">
+                          {ts(`statuses.${status}`, status.replace(/_/g, ' '))}
                         </Typography>
                       </Stack>
-                      <ChevronRightRoundedIcon fontSize="small" sx={{ color: 'text.disabled', mt: 0.5 }} />
-                    </Stack>
-                  </CardContent>
-                </Card>
-              </Grid>
-            ))}
-          </Grid>
-        </Stack>
-      )}
-
-      {widgets?.shipment_intelligence && (
-        <Stack spacing={2}>
-          <Typography variant="h6" fontWeight={700}>
-            {t('shipmentIntelligence.sectionTitle')}
-          </Typography>
-          <Grid container spacing={2}>
-            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-              <StatWidgetCard label={t('shipmentIntelligence.active')} value={widgets.shipment_intelligence.active} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-              <StatWidgetCard label={t('shipmentIntelligence.released')} value={widgets.shipment_intelligence.released} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-              <StatWidgetCard
-                label={t('shipmentIntelligence.delayed')}
-                value={widgets.shipment_intelligence.delayed}
-                tone={widgets.shipment_intelligence.delayed > 0 ? 'error' : undefined}
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-              <StatWidgetCard
-                label={t('shipmentIntelligence.nearDeadline')}
-                value={widgets.shipment_intelligence.near_deadline}
-                tone={widgets.shipment_intelligence.near_deadline > 0 ? 'warning' : undefined}
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-              <StatWidgetCard label={t('shipmentIntelligence.customersServed')} value={widgets.shipment_intelligence.customers_served} />
-            </Grid>
-            {widgets.shipment_intelligence.avg_customs_clearance_days !== null && (
-              <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-                <StatWidgetCard
-                  label={t('shipmentIntelligence.avgCustomsClearance')}
-                  value={t('shipmentIntelligence.daysValue', { count: widgets.shipment_intelligence.avg_customs_clearance_days })}
-                />
-              </Grid>
-            )}
-          </Grid>
-        </Stack>
-      )}
-
-      {hasCharts && (
-        <Stack spacing={2}>
-          <Typography variant="h6" fontWeight={700}>
-            {t('charts.sectionTitle')}
-          </Typography>
-
-          <Grid container spacing={2}>
-            {revenueEntries.length > 0 && (
-              <Grid size={{ xs: 12, md: 8 }}>
-                <Card variant="outlined" sx={{ height: '100%' }}>
-                  <CardContent>
-                    <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>
-                      {t('charts.revenueTrend')}
-                    </Typography>
-                    <LineChart
-                      height={260}
-                      xAxis={[{ scaleType: 'point', data: revenueEntries.map(([month]) => month) }]}
-                      series={[
-                        {
-                          data: revenueEntries.map(([, value]) => value),
-                          label: t('charts.revenueTrendSeries'),
-                          color: pick(BLUE),
-                          area: true,
-                          valueFormatter: (value) => formatCurrency(value ?? 0, company?.currency),
-                        },
-                      ]}
-                      hideLegend
-                    />
-                  </CardContent>
-                </Card>
-              </Grid>
-            )}
-
-            {widgets?.fleet_status !== undefined && (
-              <Grid size={{ xs: 12, md: 4 }}>
-                <Card variant="outlined" sx={{ height: '100%' }}>
-                  <CardContent>
-                    <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>
-                      {t('charts.fleetStatus')}
-                    </Typography>
-                    {widgets.fleet_status.active === 0 && widgets.fleet_status.maintenance === 0 ? (
-                      <Typography variant="body2" color="text.secondary">
-                        {t('charts.noData')}
+                      <Typography variant="body2" fontWeight={600}>
+                        {count}
                       </Typography>
-                    ) : (
-                      <PieChart
-                        height={260}
-                        series={[
-                          {
-                            data: [
-                              { id: 'active', value: widgets.fleet_status.active, label: t('charts.fleetActiveLabel'), color: pick(BLUE) },
-                              {
-                                id: 'maintenance',
-                                value: widgets.fleet_status.maintenance,
-                                label: t('charts.fleetMaintenanceLabel'),
-                                color: pick(YELLOW),
-                              },
-                            ],
-                            innerRadius: 45,
-                            paddingAngle: 2,
-                            cornerRadius: 3,
-                          },
-                        ]}
-                      />
-                    )}
-                  </CardContent>
-                </Card>
-              </Grid>
-            )}
-
-            {volumeEntries.length > 0 && (
-              <Grid size={{ xs: 12, md: 7 }}>
-                <Card variant="outlined" sx={{ height: '100%' }}>
-                  <CardContent>
-                    <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>
-                      {t('charts.shipmentVolumeTrend')}
-                    </Typography>
-                    <BarChart
-                      height={260}
-                      xAxis={[{ scaleType: 'band', data: volumeEntries.map(([month]) => month) }]}
-                      series={[
-                        { data: volumeEntries.map(([, v]) => v.import), label: t('charts.import'), color: pick(BLUE), stack: 'total' },
-                        { data: volumeEntries.map(([, v]) => v.export), label: t('charts.export'), color: pick(AQUA), stack: 'total' },
-                      ]}
-                    />
-                  </CardContent>
-                </Card>
-              </Grid>
-            )}
-
-            {shipmentStatusEntries.length > 0 && (
-              <Grid size={{ xs: 12, md: 5 }}>
-                <Card variant="outlined" sx={{ height: '100%' }}>
-                  <CardContent>
-                    <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 1 }}>
-                      {t('charts.shipmentStatusBreakdown')}
-                    </Typography>
-                    <PieChart
-                      height={260}
-                      series={[
-                        {
-                          data: shipmentStatusEntries.map(([status, count]) => ({
-                            id: status,
-                            value: count,
-                            label: ts(`statuses.${status}`),
-                            color: shipmentStatusColor[status] ?? pick(VIOLET),
-                          })),
-                          innerRadius: 45,
-                          paddingAngle: 2,
-                          cornerRadius: 3,
-                        },
-                      ]}
-                    />
-                  </CardContent>
-                </Card>
-              </Grid>
-            )}
+                    </Stack>
+                  ))}
+                </Stack>
+              </Stack>
+            </Panel>
           </Grid>
-        </Stack>
-      )}
+        )}
+      </Grid>
 
-      {canViewAuditLog && activity && activity.data.length > 0 && (
-        <Stack spacing={2}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Typography variant="h6" fontWeight={700}>
-              {t('recentActivity.sectionTitle')}
-            </Typography>
-            <Button size="small" component={RouterLink} to="/app/audit-log">
-              {t('recentActivity.viewAll')}
-            </Button>
+      {/* Volume and arrivals */}
+      <Grid container spacing={2} sx={{ mb: 2.5 }}>
+        {canViewAnalytics && volumeEntries.length > 0 && (
+          <Grid size={{ xs: 12, lg: 7 }}>
+            <Panel title="Import vs export volume">
+              <BarChart
+                height={260}
+                xAxis={[{ scaleType: 'band', data: volumeEntries.map(([month]) => month) }]}
+                series={[
+                  { data: volumeEntries.map(([, v]) => v.import), label: 'Import', color: ACCENT, stack: 'total' },
+                  { data: volumeEntries.map(([, v]) => v.export), label: 'Export', color: '#06b6d4', stack: 'total' },
+                ]}
+              />
+            </Panel>
+          </Grid>
+        )}
+        {canViewShipments && (
+          <Grid size={{ xs: 12, lg: canViewAnalytics && volumeEntries.length > 0 ? 5 : 12 }}>
+            <Panel
+              title="Upcoming arrivals"
+              action={
+                <Button size="small" component={RouterLink} to="/app/shipments">
+                  View all
+                </Button>
+              }
+            >
+              {upcomingArrivals.length === 0 ? (
+                <EmptyState title="No arrivals scheduled" description="Shipments with an ETA in the future will appear here." />
+              ) : (
+                <Stack divider={<Box sx={{ borderTop: 1, borderColor: 'divider' }} />} spacing={0}>
+                  {upcomingArrivals.map((s: Shipment) => {
+                    const days = daysUntil(s.eta);
+                    return (
+                      <Stack key={s.id} direction="row" justifyContent="space-between" alignItems="center" sx={{ py: 1.25 }}>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography component={RouterLink} to={`/app/shipments/${s.id}`} fontWeight={600} fontSize="0.875rem" sx={{ color: 'text.primary', textDecoration: 'none', '&:hover': { color: 'primary.main' } }}>
+                            {s.shipment_number ?? '—'}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" display="block" noWrap>
+                            {s.customer?.company_name ?? '—'} · {s.origin_port ?? '—'} → {s.destination_port ?? '—'}
+                          </Typography>
+                        </Box>
+                        <Chip size="small" variant="outlined" label={days === 0 ? 'Today' : `in ${days} day${days === 1 ? '' : 's'}`} sx={{ fontWeight: 600, flexShrink: 0 }} />
+                      </Stack>
+                    );
+                  })}
+                </Stack>
+              )}
+            </Panel>
+          </Grid>
+        )}
+      </Grid>
+
+      {/* Recent activity */}
+      <Grid container spacing={2}>
+        {canViewShipments && (
+          <Grid size={{ xs: 12, lg: 8 }}>
+            <Panel
+              title="Recent shipments"
+              action={
+                <Button size="small" component={RouterLink} to="/app/shipments">
+                  View all
+                </Button>
+              }
+            >
+              {recentShipments.length === 0 ? (
+                <EmptyState title="No shipments yet" description="Shipments you create will show up here." />
+              ) : (
+                <Stack spacing={0} divider={<Box sx={{ borderTop: 1, borderColor: 'divider' }} />}>
+                  {recentShipments.map((s: Shipment) => (
+                    <Stack key={s.id} direction="row" alignItems="center" justifyContent="space-between" spacing={2} sx={{ py: 1.25 }}>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography component={RouterLink} to={`/app/shipments/${s.id}`} fontWeight={600} fontSize="0.875rem" sx={{ color: 'text.primary', textDecoration: 'none', '&:hover': { color: 'primary.main' } }}>
+                          {s.shipment_number ?? '—'}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary" display="block" noWrap>
+                          {s.customer?.company_name ?? '—'} · {ts(`direction.${s.direction}`, s.direction)} · {ts(`mode.${s.mode}`, s.mode)}
+                        </Typography>
+                      </Box>
+                      <StatusChip status={s.status} label={ts(`statuses.${s.status}`, s.status)} />
+                    </Stack>
+                  ))}
+                </Stack>
+              )}
+            </Panel>
+          </Grid>
+        )}
+        <Grid size={{ xs: 12, lg: 4 }}>
+          <Stack spacing={2}>
+            {canViewShipments && atRisk.length > 0 && (
+              <Panel title="Needs attention">
+                <Stack spacing={1.25}>
+                  {atRisk.map((s: Shipment) => (
+                    <Stack key={s.id} direction="row" alignItems="center" spacing={1.25}>
+                      <ReportProblemRoundedIcon fontSize="small" sx={{ color: RED }} />
+                      <Typography variant="body2" noWrap>
+                        <Box component={RouterLink} to={`/app/shipments/${s.id}`} sx={{ fontWeight: 600, color: 'text.primary', textDecoration: 'none', '&:hover': { color: 'primary.main' } }}>
+                          {s.shipment_number}
+                        </Box>{' '}
+                        <Box component="span" sx={{ color: 'text.secondary' }}>
+                          at risk
+                        </Box>
+                      </Typography>
+                    </Stack>
+                  ))}
+                </Stack>
+              </Panel>
+            )}
+            {canViewInvoices && (
+              <Panel
+                title="Recent financial activity"
+                action={
+                  <Button size="small" component={RouterLink} to="/app/finance">
+                    View all
+                  </Button>
+                }
+              >
+                {recentInvoices.length === 0 ? (
+                  <EmptyState title="No invoices yet" description="Invoices you raise will appear here." />
+                ) : (
+                  <Stack spacing={0} divider={<Box sx={{ borderTop: 1, borderColor: 'divider' }} />}>
+                    {recentInvoices.map((inv) => (
+                      <Stack key={inv.id} direction="row" alignItems="center" justifyContent="space-between" sx={{ py: 1.1 }}>
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography fontWeight={600} fontSize="0.875rem" noWrap>
+                            {inv.invoice_number ?? '—'}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary" noWrap display="block">
+                            {inv.customer?.company_name ?? '—'}
+                          </Typography>
+                        </Box>
+                        <Stack alignItems="flex-end" spacing={0.5} sx={{ flexShrink: 0 }}>
+                          <Typography fontSize="0.875rem" fontWeight={600} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                            {formatCurrency(Number(inv.total_amount), inv.currency)}
+                          </Typography>
+                          <StatusChip status={inv.status} label={tf(`statuses.${inv.status}`, inv.status)} />
+                        </Stack>
+                      </Stack>
+                    ))}
+                  </Stack>
+                )}
+              </Panel>
+            )}
           </Stack>
-          <Card variant="outlined">
-            <List disablePadding>
-              {activity.data.slice(0, 5).map((log, index) => (
-                <Box key={log.id}>
-                  {index > 0 && <Divider component="li" />}
-                  <ListItem>
-                    <ListItemIcon sx={{ minWidth: 36 }}>
-                      <HistoryRoundedIcon fontSize="small" sx={{ color: 'text.secondary' }} />
-                    </ListItemIcon>
-                    <ListItemText
-                      primary={log.action}
-                      secondary={`${log.user?.name ?? '—'} · ${new Date(log.created_at).toLocaleString()}`}
-                    />
-                  </ListItem>
-                </Box>
-              ))}
-            </List>
-          </Card>
-        </Stack>
-      )}
-    </Stack>
+        </Grid>
+      </Grid>
+    </Box>
   );
 }

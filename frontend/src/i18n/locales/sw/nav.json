@@ -5,7 +5,9 @@
     "finance": "Fedha",
     "people": "Watu",
     "insights": "Uchambuzi",
-    "administration": "Utawala"
+    "administration": "Utawala",
+    "customers": "Wateja",
+    "billing": "Malipo"
   },
   "dashboard": "Dashibodi",
   "aiAssistant": "Msaidizi wa AI",
@@ -79,5 +81,6 @@
     "companySettings": "Sanidi wasifu na chapa ya kampuni.",
     "subscriptionBilling": "Simamia usajili na malipo yako.",
     "backupRestore": "Hifadhi au rejesha data ya kampuni."
-  }
+  },
+  "customers": "Wateja"
 }

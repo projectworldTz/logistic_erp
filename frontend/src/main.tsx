@@ -7,6 +7,7 @@ import { queryClient } from './app/queryClient';
 import { AppThemeProvider } from './app/theme/ThemeProvider';
 import { ToastProvider } from './hooks/useToast';
 import App from './App.tsx';
+import '@fontsource-variable/inter';
 import './index.css';
 import './i18n';
 

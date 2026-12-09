@@ -1,5 +1,17 @@
 {
   "title": "Makontena",
+  "list": {
+    "searchPlaceholder": "Tafuta kwa kontena, mteja, meli, safari, muhuri au eneo",
+    "allStatuses": "Hali zote",
+    "total": "Jumla {{count}}",
+    "noMatches": "Hakuna kontena zinazolingana na utafutaji.",
+    "clearFilters": "Ondoa vichujio"
+  },
+  "sections": {
+    "identity": "Kontena",
+    "vessel": "Meli na njia",
+    "yard": "Yadi na tarehe"
+  },
   "newContainer": "Kontena Jipya",
   "errors": {
     "duplicateNumber": "Namba ya kontena tayari ipo kwa kampuni hii"

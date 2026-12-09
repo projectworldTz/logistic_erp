@@ -1,21 +1,16 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
+  Box,
   Button,
-  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   IconButton,
   MenuItem,
-  Paper,
   Select,
   Stack,
-  Table,
-  TableBody,
   TableCell,
-  TableContainer,
-  TableHead,
   TableRow,
   TextField,
   Tooltip,
@@ -26,7 +21,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
@@ -39,9 +34,15 @@ import {
 } from '../../../../api/endpoints/clearing';
 import { fetchCustomers } from '../../../../api/endpoints/crm';
 import type { ClearingFile } from '../../../../types';
-import { EmptyState } from '../../../../components/common/EmptyState';
 import { ConfirmDialog } from '../../../../components/common/ConfirmDialog';
+import { DataTable, type DataColumn } from '../../../../components/common/DataTable';
+import { EmptyState } from '../../../../components/common/EmptyState';
+import { FormDialog } from '../../../../components/common/FormDialog';
+import { FormSection, FullWidth } from '../../../../components/common/FormSection';
+import { PageHeader } from '../../../../components/common/PageHeader';
+import { SearchField } from '../../../../components/common/SearchField';
 import { StatusChip } from '../../../../components/common/StatusChip';
+import { StatusFilterBar } from '../../../../components/common/StatusFilterBar';
 import { TrackingQrCode } from '../../../../components/common/TrackingQrCode';
 import { useToast } from '../../../../hooks/useToast';
 
@@ -87,6 +88,8 @@ export function ClearingFilesPage() {
   const [editingFile, setEditingFile] = useState<ClearingFile | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ClearingFile | null>(null);
   const [qrFile, setQrFile] = useState<ClearingFile | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   const { data, isLoading } = useQuery({ queryKey: ['clearing', 'files'], queryFn: () => fetchClearingFiles() });
   const { data: customers } = useQuery({ queryKey: ['crm', 'customers'], queryFn: () => fetchCustomers() });
 
@@ -154,6 +157,12 @@ export function ClearingFilesPage() {
     }
   };
 
+  const openCreateDialog = () => {
+    setEditingFile(null);
+    reset({ direction: 'import', mode: 'sea' });
+    setDialogOpen(true);
+  };
+
   const openEditDialog = (file: ClearingFile) => {
     setEditingFile(file);
     reset({
@@ -174,175 +183,218 @@ export function ClearingFilesPage() {
     setDialogOpen(true);
   };
 
+  const files = data?.data ?? [];
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const file of files) counts[file.status] = (counts[file.status] ?? 0) + 1;
+    return counts;
+  }, [files]);
+
+  const filterOptions = [
+    { value: 'all', label: t('list.allStatuses'), count: files.length },
+    ...STATUS_OPTIONS.map((status) => ({ value: status, label: t(`statuses.${status}`), count: statusCounts[status] ?? 0 })),
+  ];
+
+  const query = search.trim().toLowerCase();
+  const visibleFiles = files.filter((file) => {
+    if (statusFilter !== 'all' && file.status !== statusFilter) return false;
+    if (!query) return true;
+    return [
+      file.reference_no,
+      file.customer?.company_name,
+      file.bl_awb_number,
+      file.sad_number,
+    ].some((value) => value?.toLowerCase().includes(query));
+  });
+  const filtersActive = query !== '' || statusFilter !== 'all';
+
+  const columns: DataColumn[] = [
+    { key: 'reference', label: t('table.referenceNo'), whiteSpace: 'nowrap' },
+    { key: 'customer', label: t('table.customer') },
+    { key: 'type', label: t('table.directionMode'), hideBelow: 'md' },
+    { key: 'bl', label: t('table.blAwb'), hideBelow: 'lg' },
+    { key: 'sad', label: t('table.sadNumber'), hideBelow: 'lg' },
+    { key: 'status', label: tc('labels.status') },
+    { key: 'assessment', label: t('table.assessmentStatus'), hideBelow: 'md' },
+    { key: 'actions', label: tc('actions.actions'), align: 'right' },
+  ];
+
   return (
-    <Stack spacing={3}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
-        <Typography variant="h5" fontWeight={700}>
-          {t('title')}
-        </Typography>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => {
-            setEditingFile(null);
-            reset({ direction: 'import', mode: 'sea' });
-            setDialogOpen(true);
-          }}
-        >
-          {t('newClearingFile')}
-        </Button>
-      </Stack>
+    <Box>
+      <PageHeader
+        title={t('title')}
+        subtitle={t('list.total', { count: files.length })}
+        actions={
+          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreateDialog}>
+            {t('newClearingFile')}
+          </Button>
+        }
+      />
 
-      {isLoading && <CircularProgress />}
-
-      {data && data.data.length === 0 && (
+      {!isLoading && files.length === 0 ? (
         <EmptyState title={t('empty.title')} description={t('empty.description')} />
-      )}
-
-      {data && data.data.length > 0 && (
-        <Paper variant="outlined">
-          <TableContainer>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableCell>{t('table.referenceNo')}</TableCell>
-                  <TableCell>{t('table.customer')}</TableCell>
-                  <TableCell>{t('table.directionMode')}</TableCell>
-                  <TableCell>{t('table.blAwb')}</TableCell>
-                  <TableCell>{t('table.sadNumber')}</TableCell>
-                  <TableCell>{tc('labels.status')}</TableCell>
-                  <TableCell>{t('table.assessmentStatus')}</TableCell>
-                  <TableCell align="right">{tc('actions.actions')}</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {data.data.map((file) => (
-                  <TableRow key={file.id}>
-                    <TableCell>{file.reference_no ?? '—'}</TableCell>
-                    <TableCell>{file.customer?.company_name ?? '—'}</TableCell>
-                    <TableCell>
-                      {t(`direction.${file.direction}`)} / {t(`mode.${file.mode}`)}
-                    </TableCell>
-                    <TableCell>{file.bl_awb_number ?? '—'}</TableCell>
-                    <TableCell>{file.sad_number ?? '—'}</TableCell>
-                    <TableCell>
-                      <Select
-                        size="small"
-                        value={file.status}
-                        onChange={(e) =>
-                          statusMutation.mutate({ id: file.id, status: e.target.value as ClearingFile['status'] })
-                        }
-                        renderValue={(value) => <StatusChip status={value as string} label={t(`statuses.${value}`)} />}
-                      >
-                        {STATUS_OPTIONS.map((status) => (
-                          <MenuItem key={status} value={status}>
-                            {t(`statuses.${status}`)}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </TableCell>
-                    <TableCell>
-                      <Select
-                        size="small"
-                        value={file.assessment_status}
-                        onChange={(e) =>
-                          assessmentStatusMutation.mutate({
-                            id: file.id,
-                            assessment_status: e.target.value as ClearingFile['assessment_status'],
-                          })
-                        }
-                        renderValue={(value) => <StatusChip status={value as string} label={t(`assessmentStatuses.${value}`)} />}
-                      >
-                        {ASSESSMENT_STATUS_OPTIONS.map((status) => (
-                          <MenuItem key={status} value={status}>
-                            {t(`assessmentStatuses.${status}`)}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </TableCell>
-                    <TableCell align="right">
-                      {file.release_order_number && (
-                        <Tooltip title={t('actions.viewReleaseOrderQr')}>
-                          <IconButton size="small" onClick={() => setQrFile(file)}>
-                            <QrCode2Icon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      )}
-                      <Tooltip title={tc('actions.edit')}>
-                        <IconButton size="small" onClick={() => openEditDialog(file)}>
-                          <EditIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title={tc('actions.delete')}>
-                        <IconButton size="small" onClick={() => setPendingDelete(file)}>
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Paper>
-      )}
-
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} fullWidth maxWidth="xs">
-        <DialogTitle>{editingFile ? t('form.editDialogTitle') : t('form.dialogTitle')}</DialogTitle>
-        <Stack component="form" onSubmit={handleSubmit(onSubmit)}>
-          <DialogContent>
-            <Stack spacing={2}>
-              <Controller
-                name="customer_id"
-                control={control}
-                render={({ field }) => (
-                  <TextField
-                    label={t('form.customer')}
-                    select
-                    fullWidth
-                    value={field.value ?? ''}
-                    onChange={(e) => field.onChange(Number(e.target.value))}
-                    error={!!errors.customer_id}
-                    helperText={errors.customer_id?.message}
-                    disabled={!!editingFile}
+      ) : (
+        <Stack spacing={2}>
+          <StatusFilterBar options={filterOptions} value={statusFilter} onChange={setStatusFilter} />
+          <DataTable
+            columns={columns}
+            loading={isLoading}
+            isEmpty={visibleFiles.length === 0}
+            toolbar={<SearchField value={search} onChange={setSearch} placeholder={t('list.searchPlaceholder')} />}
+            emptyState={
+              <Stack alignItems="center" spacing={1} sx={{ py: 5 }}>
+                <Typography color="text.secondary">{t('list.noMatches')}</Typography>
+                {filtersActive && (
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setSearch('');
+                      setStatusFilter('all');
+                    }}
                   >
-                    {customers?.data.map((customer) => (
-                      <MenuItem key={customer.id} value={customer.id}>
-                        {customer.company_name}
+                    {t('list.clearFilters')}
+                  </Button>
+                )}
+              </Stack>
+            }
+          >
+            {visibleFiles.map((file) => (
+              <TableRow key={file.id}>
+                <TableCell sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{file.reference_no ?? '—'}</TableCell>
+                <TableCell>{file.customer?.company_name ?? '—'}</TableCell>
+                <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                  {t(`direction.${file.direction}`)} · {t(`mode.${file.mode}`)}
+                </TableCell>
+                <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{file.bl_awb_number ?? '—'}</TableCell>
+                <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{file.sad_number ?? '—'}</TableCell>
+                <TableCell>
+                  <Select
+                    size="small"
+                    value={file.status}
+                    onChange={(e) =>
+                      statusMutation.mutate({ id: file.id, status: e.target.value as ClearingFile['status'] })
+                    }
+                    renderValue={(value) => <StatusChip status={value as string} label={t(`statuses.${value}`)} />}
+                  >
+                    {STATUS_OPTIONS.map((status) => (
+                      <MenuItem key={status} value={status}>
+                        {t(`statuses.${status}`)}
                       </MenuItem>
                     ))}
-                  </TextField>
-                )}
-              />
-              <TextField label={t('form.direction')} select fullWidth defaultValue="import" {...register('direction')}>
-                <MenuItem value="import">{t('direction.import')}</MenuItem>
-                <MenuItem value="export">{t('direction.export')}</MenuItem>
-              </TextField>
-              <TextField label={t('form.mode')} select fullWidth defaultValue="sea" {...register('mode')}>
-                <MenuItem value="sea">{t('mode.sea')}</MenuItem>
-                <MenuItem value="air">{t('mode.air')}</MenuItem>
-                <MenuItem value="land">{t('mode.land')}</MenuItem>
-              </TextField>
-              <TextField label={t('form.portOfLoading')} fullWidth {...register('port_of_loading')} />
-              <TextField label={t('form.portOfDischarge')} fullWidth {...register('port_of_discharge')} />
-              <TextField label={t('form.blAwbNumber')} fullWidth {...register('bl_awb_number')} />
-              <TextField label={t('form.declarationNumber')} fullWidth {...register('declaration_number')} />
-              <TextField label={t('form.sadNumber')} fullWidth {...register('sad_number')} />
-              <TextField label={t('form.hsCode')} fullWidth {...register('hs_code')} />
-              <TextField label={t('form.customsValue')} type="number" fullWidth {...register('customs_value')} />
-              <TextField label={t('form.dutyAmount')} type="number" fullWidth {...register('duty_amount')} />
-              <TextField label={t('form.vatAmount')} type="number" fullWidth {...register('vat_amount')} />
-              <TextField label={t('form.releaseOrderNumber')} fullWidth {...register('release_order_number')} />
-            </Stack>
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setDialogOpen(false)}>{tc('actions.cancel')}</Button>
-            <Button type="submit" variant="contained" disabled={createMutation.isPending || updateMutation.isPending}>
-              {editingFile ? tc('actions.save') : tc('actions.create')}
-            </Button>
-          </DialogActions>
+                  </Select>
+                </TableCell>
+                <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>
+                  <Select
+                    size="small"
+                    value={file.assessment_status}
+                    onChange={(e) =>
+                      assessmentStatusMutation.mutate({
+                        id: file.id,
+                        assessment_status: e.target.value as ClearingFile['assessment_status'],
+                      })
+                    }
+                    renderValue={(value) => <StatusChip status={value as string} label={t(`assessmentStatuses.${value}`)} />}
+                  >
+                    {ASSESSMENT_STATUS_OPTIONS.map((status) => (
+                      <MenuItem key={status} value={status}>
+                        {t(`assessmentStatuses.${status}`)}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </TableCell>
+                <TableCell align="right">
+                  {file.release_order_number && (
+                    <Tooltip title={t('actions.viewReleaseOrderQr')}>
+                      <IconButton size="small" aria-label={t('actions.viewReleaseOrderQr')} onClick={() => setQrFile(file)}>
+                        <QrCode2Icon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                  <Tooltip title={tc('actions.edit')}>
+                    <IconButton size="small" aria-label={tc('actions.edit')} onClick={() => openEditDialog(file)}>
+                      <EditIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title={tc('actions.delete')}>
+                    <IconButton size="small" aria-label={tc('actions.delete')} onClick={() => setPendingDelete(file)}>
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </TableCell>
+              </TableRow>
+            ))}
+          </DataTable>
         </Stack>
-      </Dialog>
+      )}
+
+      <FormDialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        title={editingFile ? t('form.editDialogTitle') : t('form.dialogTitle')}
+        onSubmit={handleSubmit(onSubmit)}
+        submitLabel={editingFile ? tc('actions.save') : tc('actions.create')}
+        cancelLabel={tc('actions.cancel')}
+        submitting={createMutation.isPending || updateMutation.isPending}
+        maxWidth="md"
+      >
+        <FormSection title={t('sections.customer')} columns={2}>
+          <FullWidth>
+            <Controller
+              name="customer_id"
+              control={control}
+              render={({ field }) => (
+                <TextField
+                  label={t('form.customer')}
+                  select
+                  required
+                  fullWidth
+                  value={field.value ?? ''}
+                  onChange={(e) => field.onChange(Number(e.target.value))}
+                  error={!!errors.customer_id}
+                  helperText={errors.customer_id?.message}
+                  disabled={!!editingFile}
+                >
+                  {(customers?.data ?? []).map((customer) => (
+                    <MenuItem key={customer.id} value={customer.id}>
+                      {customer.company_name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
+            />
+          </FullWidth>
+        </FormSection>
+
+        <FormSection title={t('sections.shipment')} columns={2}>
+          <TextField label={t('form.direction')} select required fullWidth defaultValue="import" {...register('direction')}>
+            <MenuItem value="import">{t('direction.import')}</MenuItem>
+            <MenuItem value="export">{t('direction.export')}</MenuItem>
+          </TextField>
+          <TextField label={t('form.mode')} select required fullWidth defaultValue="sea" {...register('mode')}>
+            <MenuItem value="sea">{t('mode.sea')}</MenuItem>
+            <MenuItem value="air">{t('mode.air')}</MenuItem>
+            <MenuItem value="land">{t('mode.land')}</MenuItem>
+          </TextField>
+          <FullWidth>
+            <TextField label={t('form.blAwbNumber')} fullWidth {...register('bl_awb_number')} />
+          </FullWidth>
+        </FormSection>
+
+        <FormSection title={t('sections.route')} columns={2}>
+          <TextField label={t('form.portOfLoading')} fullWidth {...register('port_of_loading')} />
+          <TextField label={t('form.portOfDischarge')} fullWidth {...register('port_of_discharge')} />
+        </FormSection>
+
+        <FormSection title={t('sections.customs')} columns={2}>
+          <TextField label={t('form.declarationNumber')} fullWidth {...register('declaration_number')} />
+          <TextField label={t('form.sadNumber')} fullWidth {...register('sad_number')} />
+          <TextField label={t('form.hsCode')} fullWidth {...register('hs_code')} />
+          <TextField label={t('form.releaseOrderNumber')} fullWidth {...register('release_order_number')} />
+          <TextField label={t('form.customsValue')} type="number" fullWidth {...register('customs_value')} />
+          <TextField label={t('form.dutyAmount')} type="number" fullWidth {...register('duty_amount')} />
+          <TextField label={t('form.vatAmount')} type="number" fullWidth {...register('vat_amount')} />
+        </FormSection>
+      </FormDialog>
 
       <ConfirmDialog
         open={!!pendingDelete}
@@ -373,6 +425,6 @@ export function ClearingFilesPage() {
           <Button onClick={() => setQrFile(null)}>{tc('actions.close')}</Button>
         </DialogActions>
       </Dialog>
-    </Stack>
+    </Box>
   );
 }

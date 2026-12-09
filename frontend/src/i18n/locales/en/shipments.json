@@ -41,7 +41,8 @@
     "blAwbNumber": "BL / AWB Number (optional)"
   },
   "validation": {
-    "selectCustomer": "Select a customer"
+    "selectCustomer": "Select a customer",
+    "occurredAtRequired": "Choose when this event happened"
   },
   "deleteDialog": {
     "title": "Delete shipment",
@@ -58,6 +59,28 @@
   },
   "detail": {
     "backToShipments": "Back to Shipments",
+    "tabs": {
+      "overview": "Overview",
+      "timeline": "Timeline",
+      "pod": "Proof of Delivery",
+      "financials": "Financials"
+    },
+    "overview": {
+      "shipmentDetails": "Shipment details",
+      "linkedRecords": "Linked records",
+      "tracking": "Tracking",
+      "customer": "Customer",
+      "branch": "Branch",
+      "notes": "Notes",
+      "noNotes": "No notes recorded.",
+      "clearingFile": "Clearing file",
+      "freightBooking": "Freight booking",
+      "notLinked": "Not linked"
+    },
+    "sections": {
+      "event": "Event",
+      "timing": "Timing and visibility"
+    },
     "trackingCodeLabel": "Tracking Code",
     "fields": {
       "route": "Route",
@@ -151,5 +174,12 @@
     "out_for_delivery": "Out for Delivery",
     "delivered": "Delivered",
     "exception": "Exception"
-  }
+  },
+  "searchPlaceholder": "Search by number, customer, port or BL/AWB",
+  "allStatuses": "All",
+  "total": "{{count}} total",
+  "noMatches": "No shipments match your search.",
+  "clearFilters": "Clear filters",
+  "route": "Route",
+  "newShipmentHint": "Create a shipment to start tracking it."
 }

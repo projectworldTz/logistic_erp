@@ -41,7 +41,7 @@ describe('TenantLayout permission-based nav filtering', () => {
     renderWithPermissions([]);
 
     expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Sales' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Customers' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
   });
 
@@ -49,14 +49,14 @@ describe('TenantLayout permission-based nav filtering', () => {
     renderWithPermissions(['crm.customers.view', 'quotations.items.view']);
 
     expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sales' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Customers' })).toBeInTheDocument();
 
     // Not granted — the whole group must not render, not just be disabled.
     expect(screen.queryByRole('button', { name: 'Operations' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Finance' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Billing' })).not.toBeInTheDocument();
 
     // Collapsed by default — the leaf links aren't in the document yet.
-    expect(screen.queryByRole('link', { name: 'CRM' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Customers' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Quotations' })).not.toBeInTheDocument();
   });
 
@@ -64,9 +64,9 @@ describe('TenantLayout permission-based nav filtering', () => {
     const user = userEvent.setup();
     renderWithPermissions(['crm.customers.view', 'quotations.items.view']);
 
-    await user.click(screen.getByRole('button', { name: 'Sales' }));
+    await user.click(screen.getByRole('button', { name: 'Customers' }));
 
-    expect(screen.getByRole('link', { name: 'CRM' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Customers' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Quotations' })).toBeInTheDocument();
   });
 
@@ -78,19 +78,15 @@ describe('TenantLayout permission-based nav filtering', () => {
       'clearing.files.view',
       'freight.bookings.view',
       'containers.items.view',
-      'warehouse.items.view',
-      'fleet.vehicles.view',
       'finance.invoices.view',
-      'accounting.accounts.view',
       'documents.files.view',
       'reports.view',
       'core.users.view',
-      'core.branches.view',
       'core.audit.view',
       'core.company.view',
     ]);
 
-    for (const group of ['Sales', 'Operations', 'Finance', 'People', 'Insights', 'Administration']) {
+    for (const group of ['Customers', 'Operations', 'Billing', 'Administration']) {
       expect(screen.getByRole('button', { name: group })).toBeInTheDocument();
     }
   });

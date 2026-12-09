@@ -1,5 +1,17 @@
 {
   "title": "Usafirishaji wa Mizigo",
+  "list": {
+    "searchPlaceholder": "Tafuta kwa namba, mteja, shirika la meli au bandari",
+    "allStatuses": "Hali zote",
+    "total": "Jumla {{count}}",
+    "noMatches": "Hakuna uhifadhi unaolingana na utafutaji.",
+    "clearFilters": "Ondoa vichujio"
+  },
+  "sections": {
+    "customer": "Mteja",
+    "shipment": "Mzigo",
+    "route": "Njia na mtoa huduma"
+  },
   "newBooking": "Uhifadhi Mpya",
   "empty": {
     "title": "Bado hakuna uhifadhi wa mizigo",

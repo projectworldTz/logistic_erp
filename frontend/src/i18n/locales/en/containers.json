@@ -1,5 +1,17 @@
 {
   "title": "Containers",
+  "list": {
+    "searchPlaceholder": "Search by container, customer, vessel, voyage, seal or location",
+    "allStatuses": "All statuses",
+    "total": "{{count}} total",
+    "noMatches": "No containers match your search.",
+    "clearFilters": "Clear filters"
+  },
+  "sections": {
+    "identity": "Container",
+    "vessel": "Vessel and route",
+    "yard": "Yard and dates"
+  },
   "newContainer": "New Container",
   "errors": {
     "duplicateNumber": "Container number already exists for this company"

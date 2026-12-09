@@ -1,5 +1,18 @@
 {
   "title": "Uwakala wa Forodha",
+  "list": {
+    "searchPlaceholder": "Tafuta kwa namba, mteja, BL/AWB au SAD",
+    "allStatuses": "Hali zote",
+    "total": "Jumla {{count}}",
+    "noMatches": "Hakuna faili zinazolingana na utafutaji.",
+    "clearFilters": "Ondoa vichujio"
+  },
+  "sections": {
+    "customer": "Mteja",
+    "shipment": "Mzigo",
+    "route": "Njia",
+    "customs": "Forodha na thamani"
+  },
   "newClearingFile": "Faili Mpya la Forodha",
   "empty": {
     "title": "Bado hakuna faili za forodha",

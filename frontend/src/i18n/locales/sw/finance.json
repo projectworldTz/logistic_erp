@@ -49,5 +49,12 @@
     "created": "Ankara imeundwa.",
     "statusUpdated": "Hali ya ankara imesasishwa.",
     "deleted": "Ankara imefutwa."
-  }
+  },
+  "searchPlaceholder": "Tafuta kwa namba ya ankara au mteja",
+  "allStatuses": "Zote",
+  "total": "Jumla: {{count}}",
+  "noMatches": "Hakuna ankara inayolingana na utafutaji wako.",
+  "clearFilters": "Futa vichujio",
+  "amount": "Kiasi",
+  "tableHint": "Bofya hali ili kuibadilisha."
 }

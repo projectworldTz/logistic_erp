@@ -1,32 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import {
-  Button,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  IconButton,
-  MenuItem,
-  Paper,
-  Select,
-  Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  TextField,
-  Tooltip,
-  Typography,
-} from '@mui/material';
+import { Box, Button, IconButton, MenuItem, Select, Stack, TableCell, TableRow, TextField, Tooltip, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { useForm, Controller } from 'react-hook-form';
+import { useMemo, useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import {
@@ -40,9 +19,15 @@ import { fetchCustomers } from '../../../../api/endpoints/crm';
 import { fetchShipments } from '../../../../api/endpoints/shipments';
 import { fetchBranches } from '../../../../api/endpoints/dashboard';
 import type { Invoice } from '../../../../types';
-import { EmptyState } from '../../../../components/common/EmptyState';
 import { ConfirmDialog } from '../../../../components/common/ConfirmDialog';
+import { DataTable, type DataColumn } from '../../../../components/common/DataTable';
+import { EmptyState } from '../../../../components/common/EmptyState';
+import { FormDialog } from '../../../../components/common/FormDialog';
+import { FormSection, FullWidth } from '../../../../components/common/FormSection';
+import { PageHeader } from '../../../../components/common/PageHeader';
+import { SearchField } from '../../../../components/common/SearchField';
 import { StatusChip } from '../../../../components/common/StatusChip';
+import { StatusFilterBar } from '../../../../components/common/StatusFilterBar';
 import { useCurrencyFormatter } from '../../../../hooks/useCurrency';
 import { useToast } from '../../../../hooks/useToast';
 import { downloadBlobAsFile } from '../../../../utils/downloadFile';
@@ -79,6 +64,8 @@ export function InvoicesPage() {
   const schema = buildSchema(t);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Invoice | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   const { data, isLoading } = useQuery({ queryKey: ['finance', 'invoices'], queryFn: () => fetchInvoices() });
   const { data: customers } = useQuery({ queryKey: ['crm', 'customers'], queryFn: () => fetchCustomers() });
   const { data: shipments } = useQuery({ queryKey: ['shipments', 'items'], queryFn: () => fetchShipments() });
@@ -117,6 +104,7 @@ export function InvoicesPage() {
     control,
     handleSubmit,
     reset,
+    watch,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -128,6 +116,9 @@ export function InvoicesPage() {
     },
   });
 
+  const watchedSubtotal = Number(watch('subtotal')) || 0;
+  const watchedTax = Number(watch('tax_amount')) || 0;
+
   const onCreate = (values: FormValues) => {
     const total = (Number(values.subtotal) + Number(values.tax_amount)).toFixed(2);
     createMutation.mutate({ ...values, total_amount: total });
@@ -138,200 +129,259 @@ export function InvoicesPage() {
     return downloadBlobAsFile(() => downloadInvoicePdf(invoice.id), `${prefix}-${invoice.invoice_number ?? invoice.id}.pdf`);
   };
 
+  const invoices = data?.data ?? [];
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const invoice of invoices) counts[invoice.status] = (counts[invoice.status] ?? 0) + 1;
+    return counts;
+  }, [invoices]);
+
+  const filterOptions = [
+    { value: 'all', label: t('allStatuses'), count: invoices.length },
+    ...STATUS_OPTIONS.map((status) => ({ value: status, label: t(`statuses.${status}`), count: statusCounts[status] ?? 0 })),
+  ];
+
+  const query = search.trim().toLowerCase();
+  const visibleInvoices = invoices.filter((invoice) => {
+    if (statusFilter !== 'all' && invoice.status !== statusFilter) return false;
+    if (!query) return true;
+    return [invoice.invoice_number, invoice.customer?.company_name].some((value) => value?.toLowerCase().includes(query));
+  });
+  const filtersActive = query !== '' || statusFilter !== 'all';
+
+  const columns: DataColumn[] = [
+    { key: 'number', label: t('table.invoiceNo'), whiteSpace: 'nowrap' },
+    { key: 'customer', label: t('table.customer') },
+    { key: 'due', label: t('table.dueDate'), hideBelow: 'md', whiteSpace: 'nowrap' },
+    { key: 'total', label: t('table.total'), align: 'right', whiteSpace: 'nowrap' },
+    { key: 'status', label: tc('labels.status') },
+    { key: 'actions', label: tc('actions.actions'), align: 'right' },
+  ];
+
   return (
-    <Stack spacing={3}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
-        <Typography variant="h5" fontWeight={700}>
-          {t('title')}
-        </Typography>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => {
-            reset();
-            setDialogOpen(true);
-          }}
-        >
-          {t('newInvoice')}
-        </Button>
-      </Stack>
+    <Box>
+      <PageHeader
+        title={t('title')}
+        subtitle={t('total', { count: invoices.length })}
+        actions={
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => {
+              reset();
+              setDialogOpen(true);
+            }}
+          >
+            {t('newInvoice')}
+          </Button>
+        }
+      />
 
-      {isLoading && <CircularProgress />}
-
-      {data && data.data.length === 0 && (
+      {!isLoading && invoices.length === 0 ? (
         <EmptyState title={t('empty.title')} description={t('empty.description')} />
-      )}
-
-      {data && data.data.length > 0 && (
-        <Paper variant="outlined">
-          <TableContainer>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableCell>{t('table.invoiceNo')}</TableCell>
-                  <TableCell>{t('table.customer')}</TableCell>
-                  <TableCell>{t('table.dueDate')}</TableCell>
-                  <TableCell>{t('table.total')}</TableCell>
-                  <TableCell>{tc('labels.status')}</TableCell>
-                  <TableCell align="right">{tc('actions.actions')}</TableCell>
+      ) : (
+        <Stack spacing={2}>
+          <StatusFilterBar options={filterOptions} value={statusFilter} onChange={setStatusFilter} />
+          <DataTable
+            columns={columns}
+            loading={isLoading}
+            isEmpty={visibleInvoices.length === 0}
+            toolbar={<SearchField value={search} onChange={setSearch} placeholder={t('searchPlaceholder')} />}
+            emptyState={
+              <Stack alignItems="center" spacing={1} sx={{ py: 5 }}>
+                <Typography color="text.secondary">{t('noMatches')}</Typography>
+                {filtersActive && (
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setSearch('');
+                      setStatusFilter('all');
+                    }}
+                  >
+                    {t('clearFilters')}
+                  </Button>
+                )}
+              </Stack>
+            }
+          >
+            {visibleInvoices.map((invoice) => {
+              const receiptLabel = invoice.status === 'paid' ? t('actions.downloadReceipt') : t('actions.downloadInvoice');
+              return (
+                <TableRow key={invoice.id}>
+                  <TableCell sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{invoice.invoice_number ?? '—'}</TableCell>
+                  <TableCell>{invoice.customer?.company_name ?? '—'}</TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap', display: { xs: 'none', md: 'table-cell' } }}>{invoice.due_date?.slice(0, 10)}</TableCell>
+                  <TableCell align="right" sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                    {format(Number(invoice.total_amount), invoice.currency)}
+                  </TableCell>
+                  <TableCell>
+                    <Select
+                      size="small"
+                      value={invoice.status}
+                      onChange={(e) => statusMutation.mutate({ id: invoice.id, status: e.target.value as Invoice['status'] })}
+                      renderValue={(value) => <StatusChip status={value as string} label={t(`statuses.${value}`)} />}
+                    >
+                      {STATUS_OPTIONS.map((status) => (
+                        <MenuItem key={status} value={status}>
+                          {t(`statuses.${status}`)}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </TableCell>
+                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                    <Tooltip title={receiptLabel}>
+                      <IconButton size="small" aria-label={receiptLabel} onClick={() => handleDownloadPdf(invoice)}>
+                        <PictureAsPdfIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                    <Tooltip title={tc('actions.delete')}>
+                      <IconButton size="small" aria-label={tc('actions.delete')} onClick={() => setPendingDelete(invoice)}>
+                        <DeleteIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </TableCell>
                 </TableRow>
-              </TableHead>
-              <TableBody>
-                {data.data.map((invoice) => (
-                  <TableRow key={invoice.id}>
-                    <TableCell>{invoice.invoice_number ?? '—'}</TableCell>
-                    <TableCell>{invoice.customer?.company_name ?? '—'}</TableCell>
-                    <TableCell>{invoice.due_date}</TableCell>
-                    <TableCell>
-                      {format(Number(invoice.total_amount), invoice.currency)}
-                    </TableCell>
-                    <TableCell>
-                      <Select
-                        size="small"
-                        value={invoice.status}
-                        onChange={(e) =>
-                          statusMutation.mutate({ id: invoice.id, status: e.target.value as Invoice['status'] })
-                        }
-                        renderValue={(value) => <StatusChip status={value as string} label={t(`statuses.${value}`)} />}
-                      >
-                        {STATUS_OPTIONS.map((status) => (
-                          <MenuItem key={status} value={status}>
-                            {t(`statuses.${status}`)}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </TableCell>
-                    <TableCell align="right">
-                      <Tooltip title={invoice.status === 'paid' ? t('actions.downloadReceipt') : t('actions.downloadInvoice')}>
-                        <IconButton size="small" onClick={() => handleDownloadPdf(invoice)}>
-                          <PictureAsPdfIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title={tc('actions.delete')}>
-                        <IconButton size="small" onClick={() => setPendingDelete(invoice)}>
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Paper>
+              );
+            })}
+          </DataTable>
+        </Stack>
       )}
 
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} fullWidth maxWidth="xs">
-        <DialogTitle>{t('form.dialogTitle')}</DialogTitle>
-        <Stack component="form" onSubmit={handleSubmit(onCreate)}>
-          <DialogContent>
-            <Stack spacing={2}>
-              <Controller
-                name="customer_id"
-                control={control}
-                render={({ field }) => (
-                  <TextField
-                    label={t('form.customer')}
-                    select
-                    fullWidth
-                    value={field.value ?? ''}
-                    onChange={(e) => field.onChange(Number(e.target.value))}
-                    error={!!errors.customer_id}
-                    helperText={errors.customer_id?.message}
-                  >
-                    <MenuItem value="" disabled>
-                      {tc('labels.loading')}
+      <FormDialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        title={t('form.dialogTitle')}
+        description={t('form.description', 'Bill a customer. Totals are calculated from the subtotal and tax.')}
+        onSubmit={handleSubmit(onCreate)}
+        submitLabel={tc('actions.create')}
+        cancelLabel={tc('actions.cancel')}
+        submitting={createMutation.isPending}
+        maxWidth="md"
+      >
+        <FormSection title={t('form.sections.customer', 'Customer')} columns={2}>
+          <FullWidth>
+            <Controller
+              name="customer_id"
+              control={control}
+              render={({ field }) => (
+                <TextField
+                  label={t('form.customer')}
+                  select
+                  required
+                  fullWidth
+                  value={field.value ?? ''}
+                  onChange={(e) => field.onChange(Number(e.target.value))}
+                  error={!!errors.customer_id}
+                  helperText={errors.customer_id?.message}
+                >
+                  <MenuItem value="" disabled>
+                    {tc('labels.loading')}
+                  </MenuItem>
+                  {(customers?.data ?? []).map((customer) => (
+                    <MenuItem key={customer.id} value={customer.id}>
+                      {customer.company_name}
                     </MenuItem>
-                    {customers?.data.map((customer) => (
-                      <MenuItem key={customer.id} value={customer.id}>
-                        {customer.company_name}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                )}
-              />
-              <Controller
-                name="shipment_id"
-                control={control}
-                render={({ field }) => (
-                  <TextField
-                    label={t('form.shipment')}
-                    select
-                    fullWidth
-                    value={field.value ?? ''}
-                    onChange={(e) => field.onChange(e.target.value ? Number(e.target.value) : undefined)}
-                  >
-                    <MenuItem value="">—</MenuItem>
-                    {shipments?.data.map((shipment) => (
-                      <MenuItem key={shipment.id} value={shipment.id}>
-                        {shipment.shipment_number}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                )}
-              />
-              <Controller
-                name="branch_id"
-                control={control}
-                render={({ field }) => (
-                  <TextField
-                    label={t('form.branch')}
-                    select
-                    fullWidth
-                    value={field.value ?? ''}
-                    onChange={(e) => field.onChange(e.target.value ? Number(e.target.value) : undefined)}
-                  >
-                    <MenuItem value="">{t('form.noBranch')}</MenuItem>
-                    {branches?.map((branch) => (
-                      <MenuItem key={branch.id} value={branch.id}>
-                        {branch.name}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                )}
-              />
+                  ))}
+                </TextField>
+              )}
+            />
+          </FullWidth>
+          <Controller
+            name="shipment_id"
+            control={control}
+            render={({ field }) => (
               <TextField
-                label={t('form.issueDate')}
-                type="date"
+                label={t('form.shipment')}
+                select
                 fullWidth
-                InputLabelProps={{ shrink: true }}
-                {...register('issue_date')}
-                error={!!errors.issue_date}
-                helperText={errors.issue_date?.message}
-              />
+                value={field.value ?? ''}
+                onChange={(e) => field.onChange(e.target.value ? Number(e.target.value) : undefined)}
+              >
+                <MenuItem value="">—</MenuItem>
+                {shipments?.data.map((shipment) => (
+                  <MenuItem key={shipment.id} value={shipment.id}>
+                    {shipment.shipment_number}
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
+          />
+          <Controller
+            name="branch_id"
+            control={control}
+            render={({ field }) => (
               <TextField
-                label={t('form.dueDate')}
-                type="date"
+                label={t('form.branch')}
+                select
                 fullWidth
-                InputLabelProps={{ shrink: true }}
-                {...register('due_date')}
-                error={!!errors.due_date}
-                helperText={errors.due_date?.message}
-              />
-              <TextField
-                label={t('form.subtotal')}
-                fullWidth
-                {...register('subtotal')}
-                error={!!errors.subtotal}
-                helperText={errors.subtotal?.message}
-              />
-              <TextField
-                label={t('form.taxAmount')}
-                fullWidth
-                {...register('tax_amount')}
-                error={!!errors.tax_amount}
-                helperText={errors.tax_amount?.message}
-              />
+                value={field.value ?? ''}
+                onChange={(e) => field.onChange(e.target.value ? Number(e.target.value) : undefined)}
+              >
+                <MenuItem value="">{t('form.noBranch')}</MenuItem>
+                {branches?.map((branch) => (
+                  <MenuItem key={branch.id} value={branch.id}>
+                    {branch.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
+          />
+        </FormSection>
+
+        <FormSection title={t('form.sections.dates', 'Dates')} columns={2}>
+          <TextField
+            label={t('form.issueDate')}
+            type="date"
+            required
+            fullWidth
+            slotProps={{ inputLabel: { shrink: true } }}
+            {...register('issue_date')}
+            error={!!errors.issue_date}
+            helperText={errors.issue_date?.message}
+          />
+          <TextField
+            label={t('form.dueDate')}
+            type="date"
+            required
+            fullWidth
+            slotProps={{ inputLabel: { shrink: true } }}
+            {...register('due_date')}
+            error={!!errors.due_date}
+            helperText={errors.due_date?.message}
+          />
+        </FormSection>
+
+        <FormSection title={t('form.sections.amounts', 'Amounts')} columns={2}>
+          <TextField
+            label={t('form.subtotal')}
+            required
+            fullWidth
+            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+            {...register('subtotal')}
+            error={!!errors.subtotal}
+            helperText={errors.subtotal?.message}
+          />
+          <TextField
+            label={t('form.taxAmount')}
+            required
+            fullWidth
+            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+            {...register('tax_amount')}
+            error={!!errors.tax_amount}
+            helperText={errors.tax_amount?.message}
+          />
+          <FullWidth>
+            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ bgcolor: 'background.default', borderRadius: 2, px: 2, py: 1.5 }}>
+              <Typography variant="body2" color="text.secondary">
+                {t('form.total', 'Total')}
+              </Typography>
+              <Typography fontWeight={700} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                {format(watchedSubtotal + watchedTax, undefined)}
+              </Typography>
             </Stack>
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setDialogOpen(false)}>{tc('actions.cancel')}</Button>
-            <Button type="submit" variant="contained" disabled={createMutation.isPending}>
-              {tc('actions.create')}
-            </Button>
-          </DialogActions>
-        </Stack>
-      </Dialog>
+          </FullWidth>
+        </FormSection>
+      </FormDialog>
 
       <ConfirmDialog
         open={!!pendingDelete}
@@ -342,6 +392,6 @@ export function InvoicesPage() {
         onConfirm={() => pendingDelete && deleteMutation.mutate(pendingDelete.id)}
         onCancel={() => setPendingDelete(null)}
       />
-    </Stack>
+    </Box>
   );
 }

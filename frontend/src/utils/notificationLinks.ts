@@ -39,12 +39,14 @@ export function resolveNotificationLink(
     }
   }
 
+  // Only modules that still have a page in the product are linked. Notifications from
+  // removed modules (leads, warehouse, fleet, expenses, accounting, HR) return null, so
+  // clicking them just marks them read instead of landing on a page that no longer exists.
   switch (module) {
     case 'customer':
-      return id ? `/app/crm/customers/${id}` : '/app/crm';
-    case 'lead':
+      return id ? `/app/crm/customers/${id}` : '/app/crm/customers';
     case 'customer_message':
-      return '/app/crm';
+      return '/app/crm/customers';
     case 'quotation':
       return '/app/quotations';
     case 'shipment':
@@ -58,41 +60,10 @@ export function resolveNotificationLink(
       return '/app/containers';
     case 'demurrage_charge':
       return '/app/demurrage';
-    case 'warehouse_item':
-      return '/app/warehouse';
-    case 'vehicle':
-      return '/app/fleet';
     case 'invoice':
       return '/app/finance';
-    case 'expense':
-      return '/app/expenses';
-    case 'journal_entry':
-      return '/app/accounting';
     case 'document':
       return '/app/documents';
-    case 'employee':
-      return id ? `/app/hr/employees/${id}` : '/app/hr/employees';
-    case 'employee_contract':
-      return '/app/hr/contracts';
-    case 'employee_document':
-      return '/app/hr/employees';
-    case 'attendance':
-      return '/app/hr/attendance';
-    case 'leave_request':
-      return '/app/hr/leave';
-    case 'employee_loan':
-      return '/app/hr/loans-advances';
-    case 'salary_advance':
-      return '/app/hr/loans-advances';
-    case 'overtime_request':
-      return '/app/hr/overtime-requests';
-    case 'payroll_period':
-      return '/app/hr/payroll-periods';
-    case 'exit_record':
-      return '/app/hr/exit-records';
-    case 'identity_verification':
-    case 'identity_manual_review':
-      return '/app/hr/employees';
     default:
       return null;
   }

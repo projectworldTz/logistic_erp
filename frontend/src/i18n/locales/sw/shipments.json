@@ -41,7 +41,8 @@
     "blAwbNumber": "Namba ya Hati ya Usafirishaji / AWB (hiari)"
   },
   "validation": {
-    "selectCustomer": "Chagua mteja"
+    "selectCustomer": "Chagua mteja",
+    "occurredAtRequired": "Chagua wakati tukio lilipotokea"
   },
   "deleteDialog": {
     "title": "Futa shehena",
@@ -58,6 +59,28 @@
   },
   "detail": {
     "backToShipments": "Rudi kwenye Shehena",
+    "tabs": {
+      "overview": "Muhtasari",
+      "timeline": "Ratiba",
+      "pod": "Uthibitisho wa Uwasilishaji",
+      "financials": "Fedha"
+    },
+    "overview": {
+      "shipmentDetails": "Maelezo ya shehena",
+      "linkedRecords": "Rekodi zilizounganishwa",
+      "tracking": "Ufuatiliaji",
+      "customer": "Mteja",
+      "branch": "Tawi",
+      "notes": "Maelezo",
+      "noNotes": "Hakuna maelezo yaliyorekodiwa.",
+      "clearingFile": "Faili ya forodha",
+      "freightBooking": "Uhifadhi wa mizigo",
+      "notLinked": "Haijaunganishwa"
+    },
+    "sections": {
+      "event": "Tukio",
+      "timing": "Muda na mwonekano"
+    },
     "trackingCodeLabel": "Namba ya Ufuatiliaji",
     "fields": {
       "route": "Njia",
@@ -151,5 +174,12 @@
     "out_for_delivery": "Njiani Kukabidhiwa",
     "delivered": "Imekabidhiwa",
     "exception": "Tatizo"
-  }
+  },
+  "searchPlaceholder": "Tafuta kwa namba, mteja, bandari au BL/AWB",
+  "allStatuses": "Zote",
+  "total": "Jumla: {{count}}",
+  "noMatches": "Hakuna shehena inayolingana na utafutaji wako.",
+  "clearFilters": "Futa vichujio",
+  "route": "Njia",
+  "newShipmentHint": "Tengeneza shehena ili kuanza kuifuatilia."
 }

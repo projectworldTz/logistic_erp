@@ -65,7 +65,8 @@ export async function fetchShipmentDelayRisk(id: number): Promise<ShipmentDelayR
 
 export async function fetchProofOfDelivery(shipmentId: number): Promise<ProofOfDelivery | null> {
   try {
-    const { data } = await api.get<{ data: ProofOfDelivery }>(`/shipments/items/${shipmentId}/proof-of-delivery`);
+    // A 404 just means "not captured yet" (handled below), so it must not raise the global error toast.
+    const { data } = await api.get<{ data: ProofOfDelivery }>(`/shipments/items/${shipmentId}/proof-of-delivery`, { skipErrorToast: true });
     return data.data;
   } catch (error) {
     if ((error as { response?: { status?: number } }).response?.status === 404) return null;

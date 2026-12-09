@@ -1,34 +1,20 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import {
-  Button,
-  Chip,
-  CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Paper,
-  Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  TextField,
-  Typography,
-} from '@mui/material';
+import { Box, Button, Chip, Stack, TableCell, TableRow, TextField, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { createCustomer, fetchCustomers } from '../../../../api/endpoints/crm';
 import type { Customer } from '../../../../types';
+import { DataTable, type DataColumn } from '../../../../components/common/DataTable';
 import { EmptyState } from '../../../../components/common/EmptyState';
-import { CrmTabs } from './CrmTabs';
+import { FormDialog } from '../../../../components/common/FormDialog';
+import { FormSection, FullWidth } from '../../../../components/common/FormSection';
+import { PageHeader } from '../../../../components/common/PageHeader';
+import { SearchField } from '../../../../components/common/SearchField';
 
 const STATUS_COLOR: Record<Customer['status'], 'success' | 'default'> = {
   active: 'success',
@@ -57,6 +43,7 @@ export function CustomersPage() {
   const queryClient = useQueryClient();
   const schema = buildSchema(t, tc);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [search, setSearch] = useState('');
   const { data, isLoading } = useQuery({ queryKey: ['crm', 'customers'], queryFn: () => fetchCustomers() });
 
   const createMutation = useMutation({
@@ -77,89 +64,110 @@ export function CustomersPage() {
   const onCreate = (values: FormValues) =>
     createMutation.mutate({ ...values, email: values.email || undefined });
 
+  const customers = data?.data ?? [];
+  const visibleCustomers = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return customers;
+    return customers.filter((customer) =>
+      [customer.company_name, customer.industry, customer.email, customer.city].some((value) => value?.toLowerCase().includes(query)),
+    );
+  }, [customers, search]);
+
+  const columns: DataColumn[] = [
+    { key: 'company', label: t('customers.table.company') },
+    { key: 'industry', label: t('customers.table.industry'), hideBelow: 'md' },
+    { key: 'email', label: tc('labels.email'), hideBelow: 'lg' },
+    { key: 'status', label: tc('labels.status') },
+  ];
+
   return (
-    <Stack spacing={3}>
-      <CrmTabs />
+    <Box>
+      <PageHeader
+        title={t('customers.title')}
+        subtitle={t('customers.total', { count: customers.length })}
+        actions={
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => {
+              reset();
+              setDialogOpen(true);
+            }}
+          >
+            {t('customers.newCustomer')}
+          </Button>
+        }
+      />
 
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
-        <Typography variant="h5" fontWeight={700}>
-          {t('customers.title')}
-        </Typography>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => {
-            reset();
-            setDialogOpen(true);
-          }}
-        >
-          {t('customers.newCustomer')}
-        </Button>
-      </Stack>
-
-      {isLoading && <CircularProgress />}
-
-      {data && data.data.length === 0 && (
+      {!isLoading && customers.length === 0 ? (
         <EmptyState title={t('customers.empty.title')} description={t('customers.empty.description')} />
-      )}
-
-      {data && data.data.length > 0 && (
-        <Paper variant="outlined">
-          <TableContainer>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableCell>{t('customers.table.company')}</TableCell>
-                  <TableCell>{t('customers.table.industry')}</TableCell>
-                  <TableCell>{tc('labels.email')}</TableCell>
-                  <TableCell>{tc('labels.status')}</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {data.data.map((customer) => (
-                  <TableRow
-                    key={customer.id}
-                    hover
-                    sx={{ cursor: 'pointer' }}
-                    onClick={() => navigate(`/app/crm/customers/${customer.id}`)}
-                  >
-                    <TableCell>{customer.company_name}</TableCell>
-                    <TableCell>{customer.industry ?? '—'}</TableCell>
-                    <TableCell>{customer.email ?? '—'}</TableCell>
-                    <TableCell>
-                      <Chip label={t(`statuses.${customer.status}`)} size="small" color={STATUS_COLOR[customer.status]} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Paper>
-      )}
-
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} fullWidth maxWidth="xs">
-        <DialogTitle>{t('customers.form.dialogTitle')}</DialogTitle>
-        <Stack component="form" onSubmit={handleSubmit(onCreate)}>
-          <DialogContent>
-            <Stack spacing={2}>
-              <TextField label={t('customers.form.companyName')} fullWidth {...register('company_name')} error={!!errors.company_name} helperText={errors.company_name?.message} />
-              <TextField label={t('customers.form.industry')} fullWidth {...register('industry')} />
-              <TextField label={t('customers.form.email')} fullWidth {...register('email')} error={!!errors.email} helperText={errors.email?.message} />
-              <TextField label={t('customers.form.phone')} fullWidth {...register('phone')} />
-              <TextField label={t('customers.form.address')} fullWidth {...register('address')} />
-              <TextField label={t('customers.form.city')} fullWidth {...register('city')} />
-              <TextField label={t('customers.form.country')} fullWidth {...register('country')} />
-              <TextField label={t('customers.form.currency')} fullWidth {...register('currency')} />
+      ) : (
+        <DataTable
+          columns={columns}
+          loading={isLoading}
+          isEmpty={visibleCustomers.length === 0}
+          toolbar={<SearchField value={search} onChange={setSearch} placeholder={t('customers.searchPlaceholder')} />}
+          emptyState={
+            <Stack alignItems="center" spacing={1} sx={{ py: 5 }}>
+              <Typography color="text.secondary">No customers match your search.</Typography>
+              <Button size="small" onClick={() => setSearch('')}>
+                Clear search
+              </Button>
             </Stack>
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setDialogOpen(false)}>{tc('actions.cancel')}</Button>
-            <Button type="submit" variant="contained" disabled={createMutation.isPending}>
-              {tc('actions.create')}
-            </Button>
-          </DialogActions>
-        </Stack>
-      </Dialog>
-    </Stack>
+          }
+        >
+          {visibleCustomers.map((customer) => (
+            <TableRow key={customer.id} hover sx={{ cursor: 'pointer' }} onClick={() => navigate(`/app/crm/customers/${customer.id}`)}>
+              <TableCell sx={{ fontWeight: 600 }}>{customer.company_name}</TableCell>
+              <TableCell sx={{ display: { xs: 'none', md: 'table-cell' } }}>{customer.industry ?? '—'}</TableCell>
+              <TableCell sx={{ display: { xs: 'none', lg: 'table-cell' } }}>{customer.email ?? '—'}</TableCell>
+              <TableCell>
+                <Chip label={t(`statuses.${customer.status}`)} size="small" color={STATUS_COLOR[customer.status]} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </DataTable>
+      )}
+
+      <FormDialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        title={t('customers.form.dialogTitle')}
+        description="Add a customer account. Contacts and documents can be added on the customer's page."
+        onSubmit={handleSubmit(onCreate)}
+        submitLabel={tc('actions.create')}
+        cancelLabel={tc('actions.cancel')}
+        submitting={createMutation.isPending}
+        maxWidth="md"
+      >
+        <FormSection title="Company" columns={2}>
+          <FullWidth>
+            <TextField
+              label={t('customers.form.companyName')}
+              required
+              fullWidth
+              {...register('company_name')}
+              error={!!errors.company_name}
+              helperText={errors.company_name?.message}
+            />
+          </FullWidth>
+          <TextField label={t('customers.form.industry')} fullWidth {...register('industry')} />
+          <TextField label={t('customers.form.currency')} fullWidth {...register('currency')} />
+        </FormSection>
+
+        <FormSection title="Contact" columns={2}>
+          <TextField label={t('customers.form.email')} fullWidth {...register('email')} error={!!errors.email} helperText={errors.email?.message} />
+          <TextField label={t('customers.form.phone')} fullWidth {...register('phone')} />
+        </FormSection>
+
+        <FormSection title="Location" columns={2}>
+          <FullWidth>
+            <TextField label={t('customers.form.address')} fullWidth {...register('address')} />
+          </FullWidth>
+          <TextField label={t('customers.form.city')} fullWidth {...register('city')} />
+          <TextField label={t('customers.form.country')} fullWidth {...register('country')} />
+        </FormSection>
+      </FormDialog>
+    </Box>
   );
 }

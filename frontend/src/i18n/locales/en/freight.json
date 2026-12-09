@@ -1,5 +1,17 @@
 {
   "title": "Freight Forwarding",
+  "list": {
+    "searchPlaceholder": "Search by reference, customer, carrier or port",
+    "allStatuses": "All statuses",
+    "total": "{{count}} total",
+    "noMatches": "No freight bookings match your search.",
+    "clearFilters": "Clear filters"
+  },
+  "sections": {
+    "customer": "Customer",
+    "shipment": "Shipment",
+    "route": "Route and carrier"
+  },
   "newBooking": "New Booking",
   "empty": {
     "title": "No freight bookings yet",

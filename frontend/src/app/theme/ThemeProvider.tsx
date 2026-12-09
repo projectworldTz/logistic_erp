@@ -16,9 +16,8 @@ function getInitialMode(): ThemeMode {
   const stored = localStorage.getItem(STORAGE_KEY);
   if (stored === 'light' || stored === 'dark') return stored;
 
-  // Dark is the product default regardless of OS preference — a user who
-  // hasn't explicitly chosen light yet should still land on dark.
-  return 'dark';
+  // Light is the product default; a user who has explicitly chosen dark keeps it.
+  return 'light';
 }
 
 export function AppThemeProvider({ children }: { children: ReactNode }) {
@@ -37,8 +36,17 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
       createTheme({
         palette: {
           mode,
-          primary: { main: '#1a56db' },
+          primary: { main: '#2563eb' },
           secondary: { main: '#0f766e' },
+          success: { main: mode === 'dark' ? '#22c55e' : '#16a34a' },
+          warning: { main: mode === 'dark' ? '#f59e0b' : '#d97706' },
+          error: { main: mode === 'dark' ? '#f87171' : '#dc2626' },
+          ...(mode === 'light'
+            ? {
+                text: { primary: '#111827', secondary: '#64748b' },
+                divider: '#e5e7eb',
+              }
+            : {}),
           // A flat near-black (dark) or stark-white (light) neutral reads as
           // dull/unfinished — a subtle blue-slate tint in both modes keeps
           // the canvas feeling intentional and ties it to the brand blue.
@@ -47,12 +55,18 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
           background:
             mode === 'dark'
               ? { default: '#0f172a', paper: '#182338' }
-              : { default: '#eef1f7', paper: '#ffffff' },
+              : { default: '#f8fafc', paper: '#ffffff' },
         },
-        shape: { borderRadius: 12 },
+        shape: { borderRadius: 10 },
         typography: {
           fontFamily:
-            '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+            'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+          // Restrained scale: no oversized headings, consistent weights.
+          h5: { fontSize: '1.25rem', fontWeight: 700, lineHeight: 1.3 },
+          h6: { fontSize: '1.0625rem', fontWeight: 650, lineHeight: 1.35 },
+          subtitle1: { fontSize: '0.9375rem', fontWeight: 600 },
+          body2: { fontSize: '0.875rem', lineHeight: 1.5 },
+          button: { fontWeight: 600 },
         },
         components: {
           MuiButton: {
@@ -64,7 +78,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
             defaultProps: { elevation: 0 },
             styleOverrides: {
               root: ({ theme: t }) => ({
-                borderRadius: 16,
+                borderRadius: 12,
                 border: `1px solid ${t.palette.divider}`,
                 boxShadow:
                   t.palette.mode === 'dark'
@@ -75,7 +89,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
           },
           MuiPaper: {
             styleOverrides: {
-              rounded: { borderRadius: 16 },
+              rounded: { borderRadius: 12 },
             },
           },
           MuiChip: {

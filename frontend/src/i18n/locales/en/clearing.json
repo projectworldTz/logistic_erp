@@ -1,5 +1,18 @@
 {
   "title": "Clearing",
+  "list": {
+    "searchPlaceholder": "Search by reference, customer, BL/AWB or SAD",
+    "allStatuses": "All statuses",
+    "total": "{{count}} total",
+    "noMatches": "No clearing files match your search.",
+    "clearFilters": "Clear filters"
+  },
+  "sections": {
+    "customer": "Customer",
+    "shipment": "Shipment",
+    "route": "Route",
+    "customs": "Customs and values"
+  },
   "newClearingFile": "New Clearing File",
   "empty": {
     "title": "No clearing files yet",

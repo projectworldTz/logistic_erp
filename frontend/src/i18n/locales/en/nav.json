@@ -5,7 +5,9 @@
     "finance": "Finance",
     "people": "People",
     "insights": "Insights",
-    "administration": "Administration"
+    "administration": "Administration",
+    "customers": "Customers",
+    "billing": "Billing"
   },
   "dashboard": "Dashboard",
   "aiAssistant": "AI Assistant",
@@ -79,5 +81,6 @@
     "companySettings": "Configure company profile and branding.",
     "subscriptionBilling": "Manage your subscription and billing.",
     "backupRestore": "Back up or restore company data."
-  }
+  },
+  "customers": "Customers"
 }

@@ -49,5 +49,12 @@
     "created": "Invoice created.",
     "statusUpdated": "Invoice status updated.",
     "deleted": "Invoice deleted."
-  }
+  },
+  "searchPlaceholder": "Search by invoice number or customer",
+  "allStatuses": "All",
+  "total": "{{count}} total",
+  "noMatches": "No invoices match your search.",
+  "clearFilters": "Clear filters",
+  "amount": "Amount",
+  "tableHint": "Click a status to change it."
 }

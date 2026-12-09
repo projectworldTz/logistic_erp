@@ -15,6 +15,8 @@
   "customers": {
     "title": "Wateja",
     "newCustomer": "Mteja Mpya",
+    "searchPlaceholder": "Tafuta wateja",
+    "total": "Jumla {{count}}",
     "empty": {
       "title": "Bado hakuna wateja",
       "description": "Badilisha fursa kuwa mteja au unda mteja moja kwa moja."
