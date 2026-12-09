@@ -336,7 +336,7 @@ class IdentityVerificationTest extends TestCase
             'middle_name' => 'Peter',
             'last_name' => 'Mrema',
             'job_title' => 'Warehouse Clerk',
-            'hire_date' => now()->subMonth()->toDateString(),
+            'hire_date' => '2026-01-01',
             'salary' => 500000,
             'identity_verification_id' => $verificationId,
             'identity_document_type' => 'national_id',
@@ -371,7 +371,7 @@ class IdentityVerificationTest extends TestCase
                 'first_name' => 'Unverified',
                 'last_name' => 'Employee',
                 'job_title' => 'Clerk',
-                'hire_date' => now()->subMonth()->toDateString(),
+                'hire_date' => '2026-01-01',
                 'salary' => 400000,
                 'preferred_payment_method' => 'cash',
             ])->json('data.id');
@@ -424,7 +424,7 @@ class IdentityVerificationTest extends TestCase
             'first_name' => 'John',
             'last_name' => 'Mrema',
             'job_title' => 'Clerk',
-            'hire_date' => now()->subMonth()->toDateString(),
+            'hire_date' => '2026-01-01',
             'salary' => 500000,
             'preferred_payment_method' => 'cash',
             'identity_verification_id' => $verificationId,
@@ -476,7 +476,7 @@ class IdentityVerificationTest extends TestCase
 
         $employeeId = $this->postJson('/api/v1/hr/employees', [
             'first_name' => 'John', 'last_name' => 'Mrema', 'job_title' => 'Clerk',
-            'hire_date' => now()->subMonth()->toDateString(), 'salary' => 500000,
+            'hire_date' => '2026-01-01', 'salary' => 500000,
             'identity_verification_id' => $verificationId,
             'identity_document_type' => 'national_id',
             'identity_number' => self::VERIFIED_NUMBER,

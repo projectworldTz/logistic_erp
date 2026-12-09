@@ -192,7 +192,7 @@ class PerformanceDisciplinaryAssetsExitTest extends TestCase
             ->postJson('/api/v1/hr/leave-types', ['name' => 'Annual Leave'])->json('data.id');
         \App\Models\LeaveBalance::create([
             'tenant_id' => $registration['user']['tenant_id'], 'employee_id' => $employeeId,
-            'leave_type_id' => $leaveTypeId, 'year' => now()->year,
+            'leave_type_id' => $leaveTypeId, 'year' => now()->addDays(30)->year,
             'entitled_days' => 21, 'used_days' => 5, 'carried_forward_days' => 0,
         ]);
 

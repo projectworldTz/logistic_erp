@@ -125,6 +125,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Per-tenant permission cache (see TenantScopedPermissionRegistrar). Spatie binds
+        // its own singleton during provider registration, so ours is applied once every
+        // provider has booted, replacing any instance that was already created.
+        $this->app->booted(function (): void {
+            $this->app->singleton(
+                \Spatie\Permission\PermissionRegistrar::class,
+                \App\Support\Rbac\TenantScopedPermissionRegistrar::class,
+            );
+            $this->app->forgetInstance(\Spatie\Permission\PermissionRegistrar::class);
+        });
         $this->app->singleton(TenantContext::class);
         $this->app->bind(
             SmsChannel::class,

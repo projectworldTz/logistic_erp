@@ -33,11 +33,20 @@ return Application::configure(basePath: dirname(__DIR__))
             before: \Illuminate\Routing\Middleware\SubstituteBindings::class,
             prepend: \App\Http\Middleware\ResolveTenant::class,
         );
+
+        // This is an API-only app: there is no 'login' web route for guests to be sent to.
+        // Without this, an unauthenticated request that doesn't ask for JSON crashes with
+        // "Route [login] not defined" (a 500) instead of a 401.
+        $middleware->redirectGuestsTo(fn () => null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->renderable(function (\Throwable $e, Request $request) {
             if (! $request->is('api/*')) {
                 return null;
+            }
+
+            if ($e instanceof \Illuminate\Auth\AuthenticationException) {
+                return response()->json(['message' => 'Unauthenticated.'], 401);
             }
 
             $statusCode = ErrorLogger::statusCodeFor($e);
